@@ -20,7 +20,11 @@ private[difflicious] object TypeNameMacros {
       val dealiased =
         if (originalSymbol != Symbol.noSymbol && originalSymbol.flags.is(Flags.Opaque)) tpe
         else tpe.dealias
-      val symbol = typeSymbol(dealiased)
+      val symbol = dealiased match {
+        // A parameterless enum case is a `val` typed with its enum, so its singleton type's typeSymbol is the enum.
+        case ref: TermRef if ref.termSymbol.flags.is(Flags.Enum) => ref.termSymbol
+        case _ => typeSymbol(dealiased)
+      }
       val long = decodedName(if (symbol == Symbol.noSymbol) dealiased.show else symbol.fullName)
       val short = decodedName(if (symbol == Symbol.noSymbol) dealiased.show else symbol.name)
       val typeArguments = dealiased match {

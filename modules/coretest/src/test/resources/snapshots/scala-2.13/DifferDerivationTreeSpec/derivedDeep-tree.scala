@@ -1,4 +1,4 @@
-{
+(({
   lazy val derivedDiffer$macro$3: difflicious.Differ[difflicious.testtypes.TreeContainer] = ((new difflicious.differ.LazyDiffer[difflicious.testtypes.TreeContainer]({
     val fieldDiffers = Vector.empty[(String, difflicious.Differ[Any])].:+[(String, difflicious.Differ[Any])](Tuple2.apply[String, difflicious.Differ[Any]]("c1", derivedDiffer$macro$4.asInstanceOf[difflicious.Differ[Any]])).:+[(String, difflicious.Differ[Any])](Tuple2.apply[String, difflicious.Differ[Any]]("c2", derivedDiffer$macro$6.asInstanceOf[difflicious.Differ[Any]])).:+[(String, difflicious.Differ[Any])](Tuple2.apply[String, difflicious.Differ[Any]]("option", derivedDiffer$macro$8.asInstanceOf[difflicious.Differ[Any]])).:+[(String, difflicious.Differ[Any])](Tuple2.apply[String, difflicious.Differ[Any]]("either", derivedDiffer$macro$9.asInstanceOf[difflicious.Differ[Any]])).:+[(String, difflicious.Differ[Any])](Tuple2.apply[String, difflicious.Differ[Any]]("map", derivedDiffer$macro$10.asInstanceOf[difflicious.Differ[Any]])).:+[(String, difflicious.Differ[Any])](Tuple2.apply[String, difflicious.Differ[Any]]("list", derivedDiffer$macro$11.asInstanceOf[difflicious.Differ[Any]]));
     ((new difflicious.differ.ProductDiffer[difflicious.testtypes.TreeContainer](fieldDiffers, false, ((difflicious.utils.TypeName.apply[difflicious.testtypes.TreeContainer]("difflicious.testtypes.TreeContainer", "TreeContainer", Nil)): difflicious.utils.TypeName[difflicious.testtypes.TreeContainer]), fieldDiffers.forall(((x$13: Tuple2[String, difflicious.Differ[Any]]) => x$13._2.canUseEquals)))): difflicious.Differ[difflicious.testtypes.TreeContainer])
@@ -28,4 +28,4 @@
     })](difflicious.utils.TypeName.apply[Any]("difflicious.testtypes.TreeCaseClass2", "TreeCaseClass2", Nil)))))): difflicious.utils.TypeName[List[Option[difflicious.testtypes.TreeCaseClass2]]]), difflicious.utils.SeqLike.stdSeqAsSeq[[+A]List[A]].asInstanceOf[difflicious.utils.SeqLike[Container]])
   };
   derivedDiffer$macro$3
-}
+}): difflicious.Differ[difflicious.testtypes.TreeContainer])
