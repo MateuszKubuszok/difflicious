@@ -15,7 +15,7 @@ val jlineVersion = "4.7.1"
 val scalatestVersion = "3.2.20"
 val weaverVersion = "0.13.2"
 val zioVersion = "2.1.27"
-val hearthVersion = "0.4.3"
+val hearthVersion = "0.4.7-142-g32ce8056-SNAPSHOT"
 val jsoniterScalaVersion = "2.43.0"
 
 val generateCompileBenchmarkSources = taskKey[Seq[File]]("Generate tracked compile benchmark sources")
@@ -49,6 +49,7 @@ inThisBuild(
       ),
     ),
     commands ++= Build.createBuildCommands(projectMatrixModules.flatMap(_.projectRefs)),
+    resolvers += "Maven Central Snapshots".at("https://central.sonatype.com/repository/maven-snapshots/"),
   ),
 )
 
@@ -126,6 +127,8 @@ lazy val core = projectMatrix
             Seq(compilerPlugin("com.kubuszok" %% "hearth-cross-quotes" % hearthVersion))
           } else
             Seq("org.scala-lang" % "scala-reflect" % Build.Scala213)),
+    // Scala 2 expands Hearth's @CrossMacroBundle / @CrossMacro with macro annotations
+    Compile / scalacOptions ++= (if (isScala3.value) Seq.empty else Seq("-Ymacro-annotations")),
     Compile / sourceGenerators += Def.task {
       val file = (Compile / sourceManaged).value / "difflicious" / "TupleDifferInstances.scala"
       IO.write(file, TupleDifferInstancesGen.fileContent)

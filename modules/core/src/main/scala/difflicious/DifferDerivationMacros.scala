@@ -2,6 +2,7 @@ package difflicious
 
 import difflicious.differ.{LazyDiffer, OneOfDiffer, ProductDiffer, ValueDiffer}
 import difflicious.utils.{MapLike, SeqLike, SetLike, TypeName}
+import hearth.CrossMacroBundle
 import hearth.fp.effect.*
 import hearth.fp.instances.*
 import hearth.fp.syntax.*
@@ -9,13 +10,10 @@ import hearth.fp.syntax.*
 import scala.annotation.nowarn
 import scala.util.control.NoStackTrace
 
-private[difflicious] trait DifferDerivationMacrosCommon { this: hearth.MacroCommons =>
+@CrossMacroBundle
+private[difflicious] trait DifferDerivationMacros { this: hearth.MacroCommons =>
   private val logDerivationTypeInstance: Type[debug.LogDerivation] =
     Type.of[debug.LogDerivation]
-
-  protected def mkCollectionHelper1[A: Type]: Option[CollectionHelper1[A]]
-
-  protected def mkCollectionHelper2[A: Type]: Option[CollectionHelper2[A]]
 
   private val derivedDiffersCache: MLocal[ValDefsCache] = ValDefsCache.mlocal
 
@@ -55,13 +53,19 @@ private[difflicious] trait DifferDerivationMacrosCommon { this: hearth.MacroComm
     Expr.summonImplicit[debug.LogDerivation].isDefined
   }
 
-  /** Entry point for explicit derivation.
-    *
-    * Handles both `derived` and `derivedDeep`, with `isCascadeDerive` deciding whether missing field differs may be
+  /** Entry point of `derived`. */
+  def derive[T: Type]: Expr[Differ[T]] =
+    deriveDifferEntryPoint[T](isCascadeDerive = false)
+
+  /** Entry point of `derivedDeep` and automatic derivation. */
+  def deriveDeep[T: Type]: Expr[Differ[T]] =
+    deriveDifferEntryPoint[T](isCascadeDerive = true)
+
+  /** Handles both `derived` and `derivedDeep`, with `isCascadeDerive` deciding whether missing field differs may be
     * derived recursively. Errors are collapsed into the user-facing macro error message, optionally with derivation
     * logs when `debug.LogDerivation` is in implicit scope.
     */
-  final def deriveDifferEntryPoint[T: Type](isCascadeDerive: Boolean): Expr[Differ[T]] = {
+  private def deriveDifferEntryPoint[T: Type](isCascadeDerive: Boolean): Expr[Differ[T]] = {
     val macroName = s"Differ[${displayTypeName[T]}]"
     deriveDifferMIO[T](isCascadeDerive)
       .runToExprOrFail(
@@ -234,31 +238,32 @@ private[difflicious] trait DifferDerivationMacrosCommon { this: hearth.MacroComm
   private def resolveContainer1[A: Type](
     isCascadeDerive: Boolean,
   ): MIO[Option[Expr[Differ[A]]]] =
-    MIO(mkCollectionHelper1[A]).flatMap {
-      case Some(applied) =>
-        import applied.elemType
+    MIO(Type.decompose1[A]).flatMap {
+      case Some((container, elem)) =>
+        import elem.Underlying as Elem
+        implicit val F: Type.Ctor1[AnyK1] = container
 
         reportContainerFailure[A] {
           MIO(optionCtor.unapply(Type[A])).flatMap {
             case Some(_) =>
               Log.info(s"Is Option: ${displayTypeName[A]}") >>
-                resolveFieldDiffer[applied.Elem](isCascadeDerive).map { elemDiffer =>
-                  Some(optionDiffer[A, applied.Elem](elemDiffer))
+                resolveFieldDiffer[Elem](isCascadeDerive).map { elemDiffer =>
+                  Some(optionDiffer[A, Elem](elemDiffer))
                 }
 
             case None =>
-              summonExprOpt[SeqLike[applied.F]](applied.typeOfSeqLike) match {
+              summonExprOpt(Type.of[SeqLike[AnyK1]]) match {
                 case Some(seqLike) =>
                   Log.info(s"Found SeqLike instance for ${displayTypeName[A]}. Resolving SeqDiffer..") >>
-                    resolveFieldDiffer[applied.Elem](isCascadeDerive).map { elemDiffer =>
-                      Some(seqDiffer[A, applied.Elem](elemDiffer, seqLike.asInstanceOf[Expr[Any]]))
+                    resolveFieldDiffer[Elem](isCascadeDerive).map { elemDiffer =>
+                      Some(seqDiffer[A, Elem](elemDiffer, seqLike.asInstanceOf[Expr[Any]]))
                     }
                 case None =>
-                  summonExprOpt[SetLike[applied.F]](applied.typeOfSetLike) match {
+                  summonExprOpt(Type.of[SetLike[AnyK1]]) match {
                     case Some(setLike) =>
                       Log.info(s"Found SetLike instance for ${displayTypeName[A]}. Resolving SetDiffer..") >>
-                        resolveFieldDiffer[applied.Elem](isCascadeDerive).map { elemDiffer =>
-                          Some(setDiffer[A, applied.Elem](elemDiffer, setLike.asInstanceOf[Expr[Any]]))
+                        resolveFieldDiffer[Elem](isCascadeDerive).map { elemDiffer =>
+                          Some(setDiffer[A, Elem](elemDiffer, setLike.asInstanceOf[Expr[Any]]))
                         }
                     case None =>
                       MIO.pure(None)
@@ -288,36 +293,37 @@ private[difflicious] trait DifferDerivationMacrosCommon { this: hearth.MacroComm
   private def resolveContainer2[A: Type](
     isCascadeDerive: Boolean,
   ): MIO[Option[Expr[Differ[A]]]] =
-    MIO(mkCollectionHelper2[A]).flatMap {
-      case Some(applied) =>
-        import applied.keyType
-        import applied.valueType
+    MIO(Type.decompose2[A]).flatMap {
+      case Some((container, (key, value))) =>
+        import key.Underlying as Key
+        import value.Underlying as Value
+        implicit val F: Type.Ctor2[AnyK2] = container
 
         reportContainerFailure[A] {
           MIO(eitherCtor.unapply(Type[A])).flatMap {
             case Some(_) =>
               Log.info(s"Resolving Either-like Differ[${displayTypeName[A]}]") >>
-                resolveFieldDiffer[applied.Key](isCascadeDerive)
-                  .parMap2(resolveFieldDiffer[applied.Value](isCascadeDerive)) { (leftDiffer, rightDiffer) =>
-                    eitherDiffer[A, applied.Key, applied.Value](leftDiffer, rightDiffer)
+                resolveFieldDiffer[Key](isCascadeDerive)
+                  .parMap2(resolveFieldDiffer[Value](isCascadeDerive)) { (leftDiffer, rightDiffer) =>
+                    eitherDiffer[A, Key, Value](leftDiffer, rightDiffer)
                   }
                   .map(Some(_))
 
             case None =>
-              summonExprOpt[MapLike[applied.F]](applied.typeOfMapLike) match {
+              summonExprOpt(Type.of[MapLike[AnyK2]]) match {
                 case Some(mapLike) =>
-                  val keyDiffer = MIO(summonExprOpt(valueDifferCtor.apply[applied.Key])).flatMap {
+                  val keyDiffer = MIO(summonExprOpt(valueDifferCtor.apply[Key])).flatMap {
                     case Some(differ) => MIO.pure(differ)
                     case None =>
-                      MIO.fail(DifferDerivationError.missingValueDiffer(displayTypeName[applied.Key]))
+                      MIO.fail(DifferDerivationError.missingValueDiffer(displayTypeName[Key]))
                   }
                   val valueDiffer =
-                    resolveFieldDiffer[applied.Value](isCascadeDerive)
+                    resolveFieldDiffer[Value](isCascadeDerive)
 
                   Log.info(s"MapLike: Differ[${displayTypeName[A]}]") >>
                     keyDiffer
                       .parMap2(valueDiffer) { (key, value) =>
-                        mapDiffer[A, applied.Key, applied.Value](key, value, mapLike.asInstanceOf[Expr[Any]])
+                        mapDiffer[A, Key, Value](key, value, mapLike.asInstanceOf[Expr[Any]])
                       }
                       .map(Some(_))
                 case None =>
@@ -590,7 +596,8 @@ private[difflicious] trait DifferDerivationMacrosCommon { this: hearth.MacroComm
     }
   }
 
-  protected def staticTypeName[A: Type]: Expr[TypeName.SomeTypeName]
+  private def staticTypeName[A: Type]: Expr[TypeName.SomeTypeName] =
+    Expr.quote(difflicious.utils.TypeName[A]).asInstanceOf[Expr[TypeName.SomeTypeName]]
 
   private def summonExprOpt[A](instanceType: Type[A]): Option[Expr[A]] = {
     implicit val implicitType: Type[A] = instanceType
@@ -685,34 +692,6 @@ private[difflicious] trait DifferDerivationMacrosCommon { this: hearth.MacroComm
       case DifferDerivationError.Other(_) =>
         Vector.empty
     }
-
-  /** Helper for Collections with 1 type parameter. Helper us construct certain Type[..] values that involves higher
-    * kinded types (not supported by Hearth atm).
-    */
-  protected trait CollectionHelper1[A] {
-    type F[_]
-    type Elem
-
-    implicit val elemType: Type[Elem]
-
-    def typeOfSeqLike: Type[SeqLike[F]]
-    def typeOfSetLike: Type[SetLike[F]]
-  }
-
-  /** Helper for Collections with 2 type parameter. Helper us construct certain Type[..] values that involves higher
-    * kinded types (not supported by Hearth atm).
-    */
-  protected trait CollectionHelper2[A] {
-    type F[_, _]
-    type Key
-    type Value
-
-    implicit val keyType: Type[Key]
-    implicit val valueType: Type[Value]
-
-    def typeOfMapLike: Type[MapLike[F]]
-  }
-
 }
 
 private[difflicious] sealed abstract class DifferDerivationError(val instanceRepr: String)
